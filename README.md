@@ -79,3 +79,9 @@ python tools/list_devices.py
 pip install requests pytest
 pytest tests/
 ```
+
+## 60日無活動による自動停止の予防
+
+GitHub は 60 日間コミットのないリポジトリの定時実行を自動停止するため、期限前にこの欄へ日付を追記してリセットしています。
+
+- 2026-10-11
