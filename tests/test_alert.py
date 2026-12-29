@@ -59,7 +59,7 @@ def test_main_alerts_once(env) -> None:
     app.main()
     app.main()
     assert sum("湿度アラート" in s for s in env["mail"]) == 1
-    assert sum("室温ログ" in s for s in env["mail"]) == 2
+    assert sum("室温ログ" in s for s in env["mail"]) == 1
 
 
 def test_test_alert_does_not_touch_state(env, monkeypatch) -> None:
@@ -69,3 +69,25 @@ def test_test_alert_does_not_touch_state(env, monkeypatch) -> None:
     app.main()
     assert sum("テスト" in s for s in env["mail"]) == 1
     assert load_active(Path(os.environ["ALERT_STATE_FILE"])) == set()
+
+
+def test_log_hourly_alert_every_run(env, monkeypatch) -> None:
+    from datetime import datetime as real
+
+    clock = {}
+
+    class FakeDT:
+        @staticmethod
+        def now(tz):
+            return real(2026, 12, 30, clock["h"], clock["m"], tzinfo=tz)
+
+    monkeypatch.setattr(app, "datetime", FakeDT)
+    humidity = {"v": 60}
+    monkeypatch.setattr(app, "get_device_status",
+                        lambda *a: {"temperature": 20.0, "humidity": humidity["v"]})
+    for h, m in [(1, 0), (1, 15), (1, 30), (1, 45), (2, 1), (2, 15)]:
+        clock.update(h=h, m=m)
+        humidity["v"] = 71 if (h, m) == (1, 30) else 60
+        app.main()
+    assert sum("室温ログ" in s for s in env["mail"]) == 2
+    assert sum("湿度アラート" in s for s in env["mail"]) == 1
