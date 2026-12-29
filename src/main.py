@@ -3,8 +3,10 @@
 import os
 import sys
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from alert import evaluate, load_active, save_active
 from switchbot_client import get_device_status
 from humidity import calc_absolute_humidity
 from mailer import send_mail
@@ -20,6 +22,8 @@ def main() -> None:
     gmail_app_password = os.environ["GMAIL_APP_PASSWORD"].strip()
     mail_to = os.environ["MAIL_TO"].strip()
     sheet_webhook = os.environ.get("SHEET_WEBHOOK_URL", "").strip()
+    state_file = Path(os.environ.get("ALERT_STATE_FILE", ".alert_state/active.json"))
+    test_alert = os.environ.get("TEST_ALERT", "").strip().lower() == "true"
 
     # --- SwitchBot API からデータ取得 ---
     status = get_device_status(token, secret, device_id)
@@ -44,6 +48,24 @@ def main() -> None:
         f"\n"
         f"デバイス  : {device_name}\n"
     )
+
+    # --- しきい値アラート (記録や定時メールの失敗に巻き込まれないよう先に送る) ---
+    messages, active = evaluate(
+        relative_humidity, absolute_humidity, load_active(state_file)
+    )
+    if test_alert:
+        messages.append("これはテスト通知です")
+    if messages:
+        alert_text = "\n".join(messages)
+        send_mail(
+            gmail_address,
+            gmail_app_password,
+            mail_to,
+            f"【湿度アラート】{' / '.join(messages)}",
+            f"{alert_text}\n\n{body}",
+        )
+        print("Alert mail sent")
+    save_active(state_file, active)
 
     # --- スプレッドシートにログ記録 ---
     if sheet_webhook:
