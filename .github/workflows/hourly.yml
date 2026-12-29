@@ -4,6 +4,15 @@ on:
   schedule:
     - cron: "0 * * * *"
   workflow_dispatch:
+    inputs:
+      test_alert:
+        description: "湿度アラートのテストメールを送る"
+        type: boolean
+        default: false
+
+# 状態の取り違えを防ぐため、同時に 2 本走らせない
+concurrency:
+  group: hourly-report
 
 jobs:
   report:
@@ -18,6 +27,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # 前回アラート中だったかを引き継ぐ (同じアラートを毎時鳴らさないため)
+      - name: Restore and save alert state
+        uses: actions/cache@v4
+        with:
+          path: src/.alert_state
+          key: alert-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: alert-state-
+
       - name: Run reporter
         working-directory: src
         env:
@@ -28,4 +45,5 @@ jobs:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
           SHEET_WEBHOOK_URL: ${{ secrets.SHEET_WEBHOOK_URL }}
+          TEST_ALERT: ${{ inputs.test_alert }}
         run: python main.py
