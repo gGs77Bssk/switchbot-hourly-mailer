@@ -67,6 +67,13 @@ def main() -> None:
         print("Alert mail sent")
     save_active(state_file, active)
 
+    # --- 室温ログは 1 時間に 1 回 (その時間帯の最初の実行だけ) ---
+    log_file = state_file.with_name("last_log.txt")
+    this_hour = now.strftime("%Y-%m-%d %H")
+    if log_file.exists() and log_file.read_text(encoding="utf-8").strip() == this_hour:
+        print("Log already sent this hour: alert check only")
+        return
+
     # --- スプレッドシートにログ記録 ---
     if sheet_webhook:
         log_to_sheet(
@@ -81,6 +88,7 @@ def main() -> None:
 
     # --- メール送信 ---
     send_mail(gmail_address, gmail_app_password, mail_to, subject, body)
+    log_file.write_text(this_hour, encoding="utf-8")
     print(f"Mail sent: {subject}")
 
 
